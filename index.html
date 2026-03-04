@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能体聊天界面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+        }
+        .chat-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .chat-header {
+            background-color: #007bff;
+            color: white;
+            padding: 16px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .chat-messages {
+            height: 500px;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .message {
+            margin-bottom: 16px;
+            max-width: 70%;
+        }
+        .user-message {
+            margin-left: auto;
+        }
+        .user-message .content {
+            background-color: #007bff;
+            color: white;
+            border-radius: 18px 18px 4px 18px;
+            padding: 10px 16px;
+        }
+        .bot-message {
+            margin-right: auto;
+        }
+        .bot-message .content {
+            background-color: #e9ecef;
+            color: #333;
+            border-radius: 18px 18px 18px 4px;
+            padding: 10px 16px;
+        }
+        .chat-input {
+            display: flex;
+            padding: 16px;
+            border-top: 1px solid #eee;
+        }
+        #message-input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 24px;
+            outline: none;
+            font-size: 14px;
+        }
+        #message-input:focus {
+            border-color: #007bff;
+        }
+        #send-btn {
+            margin-left: 12px;
+            padding: 12px 24px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 24px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        #send-btn:hover {
+            background-color: #0056b3;
+        }
+        .loading {
+            color: #999;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">智能体聊天助手</div>
+        <div class="chat-messages" id="chat-messages">
+            <div class="message bot-message">
+                <div class="content">你好！我是智能助手，有什么可以帮你的？</div>
+            </div>
+        </div>
+        <div class="chat-input">
+            <input type="text" id="message-input" placeholder="请输入你的问题..." autofocus>
+            <button id="send-btn">发送</button>
+        </div>
+    </div>
+
+    <script>
+        // ========== 已填入你的所有核心参数 ==========
+        const API_URL = "https://dthn2scry4.coze.site/stream_run";
+        const TOKEN = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImQ0MWIxZTA3LWU0NjgtNGVkNS05ZGIwLWY0NjViMGQ5MmU4ZiJ9.eyJpc3MiOiJodHRwczovL2FwaS5jb3plLmNuIiwiYXVkIjpbIjZrZGEwbzNuOUxQZFl1SzJMYTE3MWJFSENmT2ZsMW04Il0sImV4cCI6ODIxMDI2Njg3Njc5OSwiaWF0IjoxNzcyNjI4NTI4LCJzdWIiOiJzcGlmZmU6Ly9hcGkuY296ZS5jbi93b3JrbG9hZF9pZGVudGl0eS9pZDo3NjEyODQyNjgwNTE0NTEwOTAwIiwic3JjIjoiaW5ib3VuZF9hdXRoX2FjY2Vzc190b2tlbl9pZDo3NjEzMzgxNTU5NTYyNzk3MDc1In0.VKXZsFFrJ2Fb0ZF6QEpmkD-AoSoS2UN8Lam5PdhpD4ZFTPr9mKu8q4BT199-FSFgM7GAt7Hkm35BV3sVfYgXWZ-nxHrdGCXcMR49gnPSra1b_1tNCmBCpV069JhYMU90zOFc4DVR447Lm-VOdb7Sizc1DeGOBiR9pBMOObV1bzRz1JOjkOn0_8M5PpxkyWOn-S1A0DqQ0CFhi4nJG_Qr5nBxoyBooSgmiIs5ZSTr0nPXadNTT8ahD6m8rGLRlU_7Ws7Br8rggUs00M3AjGsV0YWkMLAmTzUaiHcsnaW24dvmqiOOTDTPFNVyqg72WISfEgB7qhqAbef1WQtcMSn6LA";
+        const PROJECT_ID = "7612840601280593972";
+        const SESSION_ID = "osBhJKd7Yp0bbvupjCGlW";
+
+        // DOM元素
+        const chatMessages = document.getElementById('chat-messages');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        // 添加消息到聊天界面
+        function addMessage(content, isUser = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'content';
+            contentDiv.textContent = content;
+            
+            messageDiv.appendChild(contentDiv);
+            chatMessages.appendChild(messageDiv);
+            
+            // 滚动到底部
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // 发送消息到Coze API
+        async function sendMessage() {
+            const prompt = messageInput.value.trim();
+            if (!prompt) return;
+
+            // 添加用户消息
+            addMessage(prompt, true);
+            messageInput.value = '';
+
+            // 添加加载提示
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'message bot-message loading';
+            loadingDiv.innerHTML = '<div class="content">正在思考...</div>';
+            chatMessages.appendChild(loadingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                // 构建请求头
+                const headers = new Headers();
+                headers.append("Authorization", `Bearer ${TOKEN}`);
+                headers.append("Content-Type", "application/json");
+                headers.append("Accept", "text/event-stream");
+
+                // 构建请求体
+                const payload = JSON.stringify({
+                    "content": {
+                        "query": {
+                            "prompt": [{ "type": "text", "content": { "text": prompt } }]
+                        }
+                    },
+                    "type": "query",
+                    "session_id": SESSION_ID,
+                    "project_id": PROJECT_ID
+                });
+
+                // 发送请求
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: headers,
+                    body: payload,
+                    credentials: 'omit'
+                });
+
+                // 移除加载提示
+                chatMessages.removeChild(loadingDiv);
+
+                if (!response.ok) {
+                    throw new Error(`请求失败 (${response.status}): ${response.statusText}`);
+                }
+
+                // 处理流式响应
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+                let botReply = '';
+                let replyElement = null;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+
+                    for (const line of lines) {
+                        const trimmedLine = line.trim();
+                        if (!trimmedLine || !trimmedLine.startsWith('data:')) continue;
+
+                        const data = trimmedLine.slice(5).trim();
+                        if (data === '[DONE]') break;
+
+                        try {
+                            const event = JSON.parse(data);
+                            if (event.type === 'answer' && event.content?.answer) {
+                                botReply += event.content.answer;
+                                
+                                // 首次添加回复元素
+                                if (!replyElement) {
+                                    replyElement = document.createElement('div');
+                                    replyElement.className = 'message bot-message';
+                                    replyElement.innerHTML = `<div class="content">${botReply}</div>`;
+                                    chatMessages.appendChild(replyElement);
+                                } else {
+                                    // 更新回复内容
+                                    replyElement.querySelector('.content').textContent = botReply;
+                                }
+                                
+                                chatMessages.scrollTop = chatMessages.scrollHeight;
+                            }
+                        } catch (e) {
+                            continue;
+                        }
+                    }
+                }
+
+                // 如果无回复
+                if (!botReply) {
+                    addMessage('抱歉，我暂时无法回答这个问题。');
+                }
+
+            } catch (error) {
+                // 移除加载提示
+                chatMessages.removeChild(loadingDiv);
+                addMessage(`出错了：${error.message}`);
+                console.error('详细错误:', error);
+            }
+        }
+
+        // 绑定事件
+        sendBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
